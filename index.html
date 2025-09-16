@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MCP Client</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f4f4f4;
+            color: #333;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #fff;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #2c3e50;
+        }
+        .buttons {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        button {
+            padding: 10px 20px;
+            margin: 0 10px;
+            font-size: 16px;
+            color: #fff;
+            background-color: #3498db;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+        button:hover {
+            background-color: #2980b9;
+        }
+        .messages {
+            margin-top: 20px;
+            padding: 10px;
+            background: #ecf0f1;
+            border-radius: 4px;
+        }
+        .message {
+            margin-bottom: 10px;
+            padding: 10px;
+            background: #bdc3c7;
+            border-radius: 4px;
+            color: #2c3e50;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>MCP Client</h1>
+        <div class="buttons">
+            <button id="initButton">Initialize</button>
+            <button id="sendMessageButton">Send Message</button>
+        </div>
+        <div class="messages" id="messages"></div>
+    </div>
+
+    <script>
+        const serverUrl = "http://127.0.0.1:8000/message";
+        let sessionId = null;
+        let eventSource = null;
+
+        // 初始化按钮点击事件
+        document.getElementById('initButton').addEventListener('click', async () => {
+            const initData = {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2024-11-05",
+                    "capabilities": {
+                        "roots": {
+                            "listChanged": true
+                        },
+                        "sampling": {}
+                    },
+                    "clientInfo": {
+                        "name": "ExampleClient",
+                        "version": "1.0.0"
+                    }
+                }
+            };
+
+            const response = await fetch(serverUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(initData)
+            });
+
+            if (response.ok) {
+                const data = await response.json();
+                sessionId = response.headers.get('Mcp-Session-Id');
+                displayMessage(`Session ID: ${sessionId}`);
+                startSSE();
+            } else {
+                displayMessage(`Initialization failed: ${response.statusText}`);
+            }
+        });
+
+        // 发送消息按钮点击事件
+        document.getElementById('sendMessageButton').addEventListener('click', async () => {
+            if (!sessionId) {
+                displayMessage("Please initialize first.");
+                return;
+            }
+
+            const messageData = {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "some_method",
+                "params": {
+                    "_meta": {
+                        "progressToken": "abc123"
+                    }
+                }
+            };
+
+            const response = await fetch(serverUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Mcp-Session-Id': sessionId
+                },
+                body: JSON.stringify(messageData)
+            });
+
+            if (response.ok) {
+                const data = await response.json();
+                displayMessage(`Response: ${JSON.stringify(data)}`);
+            } else {
+                displayMessage(`Message sending failed: ${response.statusText}`);
+            }
+        });
+
+        // 启动 SSE 流
+        function startSSE() {
+            if (!sessionId) {
+                displayMessage("Please initialize first.");
+                return;
+            }
+
+            if (eventSource) {
+                eventSource.close();
+            }
+
+            eventSource = new EventSource(`${serverUrl}?Mcp-Session-Id=${sessionId}`);
+            eventSource.onmessage = (event) => {
+                displayMessage(`SSE Message: ${event.data}`);
+            };
+
+            eventSource.onerror = (error) => {
+                displayMessage(`SSE Error: ${error.message}`);
+                eventSource.close();
+            };
+        }
+
+        // 显示消息
+        function displayMessage(message) {
+            const messagesDiv = document.getElementById('messages');
+            const messageElement = document.createElement('div');
+            messageElement.className = 'message';
+            messageElement.textContent = message;
+            messagesDiv.appendChild(messageElement);
+        }
+    </script>
+</body>
+</html>
